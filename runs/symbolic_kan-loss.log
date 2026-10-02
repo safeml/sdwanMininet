@@ -1,0 +1,20 @@
+kan-loss: 5000 observation samples
+KAN actor runs/kan-loss/agent.pt   (bias -0.0149, 5000 states)
+
+input        importance   term
+l10_i         18.6%      sin(2x)            R2=0.836   range [0.00, 2.70]
+l10_m         15.2%      poly3              R2=0.908   range [0.00, 1.95]
+d10_m         12.2%      linear             R2=0.982   range [0.00, 0.82]
+u_i           11.0%      linear             R2=0.999   range [0.00, 0.61]
+lam_i         10.4%      sin(3x)            R2=0.976   range [0.00, 1.06]
+lam            9.9%      sin(3x)            R2=0.995   range [0.00, 1.08]
+u_m            9.2%      poly2              R2=0.992   range [0.00, 0.98]
+dlam           6.4%      linear             R2=1.000   range [-0.11, 0.29]
+lam_m          5.1%      poly3              R2=0.934   range [0.00, 1.66]
+d10_i          1.9%      pruned (mean -0.000 -> constant)
+
+symbolic policy:
+  a = clamp( (0.233*sin(2*l10_i) -0.161*cos(2*l10_i)) + (-1.15*l10_m^3 +3.22*l10_m^2 -2.14*l10_m) + (-0.376*d10_m) + (0.721*u_i) + (0.264*sin(3*lam_i) -0.091*cos(3*lam_i)) + (0.196*sin(3*lam) -0.115*cos(3*lam)) + (-0.833*u_m^2 +0.717*u_m) + (0.718*dlam) + (-0.307*lam_m^3 +0.481*lam_m^2 -0.0684*lam_m) -0.585, -1, 1 )
+
+fidelity on observed states: R2 = 0.850, mean |diff| = 0.1223
+true action mean -0.116 std 0.382
