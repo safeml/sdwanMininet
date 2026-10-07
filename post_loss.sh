@@ -1,6 +1,6 @@
 #!/bin/bash
 # Wait for the loss-reward training runs, evaluate them (10 shards x 10 episodes, seeds 1000-1009),
-# re-evaluate kan-util to get observation columns, then run symbolic extraction and CCDF plots.
+# then run symbolic extraction and CCDF plots (the util runs are already evaluated in runs/eval).
 cd "$(dirname "$0")" || exit 1
 PYP="$(python3 -c 'import site;print(site.getusersitepackages())')"
 run() { sudo -n taskset -c "$1" env PYTHONPATH="$PYP" python3 -u evaluate.py "${@:2}"; }
@@ -25,11 +25,10 @@ batch() {  # args: "name|policy|reward|outdir" x2  (first group on cores 0-9, se
 }
 
 batch "el-loss|el|loss|runs/eval" "kan-loss|runs/kan-loss/agent.pt|loss|runs/eval"
-batch "ppo-loss|runs/ppo-loss/agent.pt|loss|runs/eval" "kan-util|runs/kan-util/agent.pt|util|runs/eval_obs"
+batch "ppo-loss|runs/ppo-loss/agent.pt|loss|runs/eval"
 echo "evals done $(date +%T)"
 sudo -n chown -R "$(id -un):$(id -gn)" runs; sudo -n rm -rf /tmp/mnlb
 
-python3 symbolic.py runs/kan-util/agent.pt --obs 'runs/eval_obs/kan-util_*.csv' --name kan-util > runs/symbolic_kan-util.log 2>&1
 python3 symbolic.py runs/kan-loss/agent.pt --obs 'runs/eval/kan-loss_*.csv' --name kan-loss > runs/symbolic_kan-loss.log 2>&1
 python3 plot_ccdf.py --out plots/ccdf_loss.png EL='runs/eval/el-loss_*.csv' KAN-PPO='runs/eval/kan-loss_*.csv' PPO='runs/eval/ppo-loss_*.csv'
 python3 plot_ccdf.py --out plots/ccdf_all.png EL='runs/eval/el_*.csv' KAN-util='runs/eval/kan-util_*.csv' PPO-util='runs/eval/ppo-util_*.csv' \

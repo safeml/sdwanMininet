@@ -1,11 +1,11 @@
-episode 0: return -17.438
-episode 1: return -41.776
-episode 2: return -29.059
-episode 3: return -35.946
-episode 4: return -34.317
-episode 5: return -48.925
-episode 6: return -22.835
-episode 7: return -28.056
-episode 8: return -43.536
-episode 9: return -29.545
-reward over 10 episodes: -33.143 +- 9.215
+episode 0: return -13.483
+episode 1: return -46.326
+episode 2: return -31.089
+episode 3: return -38.930
+episode 4: return -37.805
+episode 5: return -52.177
+episode 6: return -20.928
+episode 7: return -26.606
+episode 8: return -49.186
+episode 9: return -32.888
+reward over 10 episodes: -34.942 +- 11.828

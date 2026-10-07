@@ -1,19 +1,24 @@
-KAN actor runs/kan-loss/agent.pt   (bias -0.0149, 5000 states)
+KAN actor runs/kan-loss/agent.pt   (bias +0.0109, 5000 states)
 
 input        importance   term
-l10_i         18.6%      sin(2x)            R2=0.836   range [0.00, 2.70]
-l10_m         15.2%      poly3              R2=0.908   range [0.00, 1.95]
-d10_m         12.2%      linear             R2=0.982   range [0.00, 0.82]
-u_i           11.0%      linear             R2=0.999   range [0.00, 0.61]
-lam_i         10.4%      sin(3x)            R2=0.976   range [0.00, 1.06]
-lam            9.9%      sin(3x)            R2=0.995   range [0.00, 1.08]
-u_m            9.2%      poly2              R2=0.992   range [0.00, 0.98]
-dlam           6.4%      linear             R2=1.000   range [-0.11, 0.29]
-lam_m          5.1%      poly3              R2=0.934   range [0.00, 1.66]
-d10_i          1.9%      pruned (mean -0.000 -> constant)
+lam_m     17.6%      tanh  R2=0.997   c=+0.296 a=-2.32 s=+0.917   range [0.00, 1.57]
+lam_i     17.5%      x^2   R2=0.988   c=-0.738 a=+1 s=+0.961   range [0.00, 0.99]
+u_i       16.9%      x     R2=0.995   c=+0.939 a=+1 s=+0   range [0.00, 0.83]
+l10_m     16.6%      tanh  R2=0.992   c=+0.345 a=-3.01 s=+1.2   range [0.00, 1.83]
+d10_m     11.3%      x     R2=0.994   c=-0.304 a=+1 s=+0   range [0.00, 0.82]
+lam        8.0%      x^2   R2=0.954   c=-0.611 a=+1 s=+0.683   range [0.00, 1.08]
+l10_i      7.9%      abs   R2=0.801   c=-0.168 a=+1 s=+1.27   range [0.00, 3.11]
+u_m        2.7%      pruned (mean +0.010 -> constant)
+d10_i      0.9%      pruned (mean +0.009 -> constant)
+dlam       0.5%      pruned (mean +0.009 -> constant)
 
-symbolic policy:
-  a = clamp( (0.233*sin(2*l10_i) -0.161*cos(2*l10_i)) + (-1.15*l10_m^3 +3.22*l10_m^2 -2.14*l10_m) + (-0.376*d10_m) + (0.721*u_i) + (0.264*sin(3*lam_i) -0.091*cos(3*lam_i)) + (0.196*sin(3*lam) -0.115*cos(3*lam)) + (-0.833*u_m^2 +0.717*u_m) + (0.718*dlam) + (-0.307*lam_m^3 +0.481*lam_m^2 -0.0684*lam_m) -0.585, -1, 1 )
+[auto_symbolic]  fidelity R2 = 0.958, mean |diff| = 0.0432
+  a = clamp( -0.304245911229594*d10_m + 0.938645625007944*u_i - 0.610560325064446*(lam - 0.683467991611601)**2 - 0.737892083317692*(lam_i - 0.961040859058297)**2 - 0.344738556339703*tanh(3.00909724834909*l10_m - 3.61895864050205) - 0.296371885926954*tanh(2.31534616668823*lam_m - 2.1230542062888) - 0.167546276669703*Abs(l10_i - 1.27151688734655) + 0.0352516495304814, -1, 1 )
 
-fidelity on observed states: R2 = 0.850, mean |diff| = 0.1223
-true action mean -0.116 std 0.382
+[ex_round(2)]  fidelity R2 = 0.957, mean |diff| = 0.0439
+  a = clamp( -0.3*d10_m + 0.94*u_i - 0.61*(lam - 0.68)**2 - 0.74*(lam_i - 0.96)**2 - 0.34*tanh(3.01*l10_m - 3.62) - 0.3*tanh(2.32*lam_m - 2.12) - 0.17*Abs(l10_i - 1.27) + 0.04, -1, 1 )
+
+[nsimplify(tol=0.01)]  fidelity R2 = 0.957, mean |diff| = 0.0439
+  a = clamp( -3*d10_m/10 + 47*u_i/50 - 61*(lam - 17/25)**2/100 - 37*(lam_i - 24/25)**2/50 - 17*tanh(301*l10_m/100 - 181/50)/50 - 3*tanh(58*lam_m/25 - 53/25)/10 - 17*Abs(l10_i - 127/100)/100 + 1/25, -1, 1 )
+
+true action mean +0.146 std 0.295

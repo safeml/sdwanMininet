@@ -20,8 +20,7 @@ import numpy as np
 class LBConfig:
     cap_mpls: float = 6.0            # Mbps
     cap_inet: float = 15.0
-    delay_mpls_ms: float = 8.0       # one-way propagation delay (4 hops x 2 ms in the NS-3 topology)
-    delay_inet_ms: float = 10.0      # (5 hops x 2 ms)
+    link_delay_ms: float = 2.0       # one-way delay of every link (MPLS path 4 hops, Internet path 5 hops)
     queue_pkts: int = 100
     step_time: float = 2.0           # s
     episode_steps: int = 50
