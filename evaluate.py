@@ -28,6 +28,9 @@ def main():
     agent = None
     if args.policy != "el":
         ck = torch.load(args.policy, map_location="cpu")
+        trained = ck["args"].get("loss_source", "link")             # agents saved before the option existed: link
+        if trained != args.loss_source:
+            print(f"WARNING: agent trained with --loss-source {trained}, evaluated with {args.loss_source}", flush=True)
         agent = Agent(env.obs_dim, env.act_dim, ck["args"]["agent"], grid_size=ck["args"].get("grid_size", 8))
         agent.load_state_dict(ck["state_dict"])
     rows, returns = [], []
@@ -40,7 +43,8 @@ def main():
                 obs, r, done, info = env.step(a)
                 ret += r
                 rows.append([ep, float(np.ravel(a)[0]), r, info["satisfaction"], info["loss"],
-                             info["delay_m"], info["delay_i"], *o_in])
+                             info["delay_m"], info["delay_i"], *o_in, info["loss_flow"], info["loss_link"],
+                             info["r_util"], info["r_loss"], info["gen_load"], info["eff_load"]])
             returns.append(ret)
             print(f"episode {ep}: return {ret:.3f}", flush=True)
     finally:
@@ -50,7 +54,8 @@ def main():
         with open(args.csv, "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["episode", "action", "reward", "satisfaction", "loss", "delay_m", "delay_i"]
-                       + [f"o{k}" for k in range(env.obs_dim)])
+                       + [f"o{k}" for k in range(env.obs_dim)]
+                       + ["loss_flow", "loss_link", "r_util", "r_loss", "gen_load", "eff_load"])
             w.writerows(rows)
 
 

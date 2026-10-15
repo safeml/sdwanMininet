@@ -29,13 +29,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("series", nargs="+", help="LABEL=glob pattern of evaluation CSVs")
     ap.add_argument("--out", default="ccdf.png")
+    ap.add_argument("--loss-col", default="loss",
+                    help="loss column: loss (the agent's loss source), loss_flow or loss_link")
     args = ap.parse_args()
+    panels = [(args.loss_col if k == "loss" else k, lab if k != "loss" or args.loss_col == "loss"
+               else f"packet loss ratio ({args.loss_col})", sc) for k, lab, sc in PANELS]
 
     fig, axs = plt.subplots(1, 4, figsize=(17, 3.8))
     for s in args.series:
         label, pat = s.split("=", 1)
         rows = load(pat)
-        for ax, (key, xlabel, scale) in zip(axs, PANELS):
+        for ax, (key, xlabel, scale) in zip(axs, panels):
             x = np.sort(np.array([1 - float(r["satisfaction"]) if key == "unsat" else float(r[key])
                                   for r in rows]) * scale)
             ccdf = 1.0 - np.arange(1, len(x) + 1) / len(x)

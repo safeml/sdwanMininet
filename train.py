@@ -29,11 +29,14 @@ def add_env_args(ap):
     ap.add_argument("--beta", type=float, default=0.2)
     ap.add_argument("--uid-base", type=int, default=0,
                     help="first network id (names e<id>h1...); use distinct ranges for concurrent runs")
+    ap.add_argument("--loss-source", choices=["flows", "link"], default="flows",
+                    help="loss in observation and reward: main-flow TCP loss (as mygym.cc) or path queue drop rate "
+                         "(used by agents trained before 2026-10-13)")
 
 
 def cfg_from_args(a):
     return LBConfig(reward=a.reward, step_time=a.step_time, episode_steps=a.episode_steps,
-                    switch=a.switch, alpha=a.alpha, beta=a.beta)
+                    switch=a.switch, alpha=a.alpha, beta=a.beta, loss_source=a.loss_source)
 
 
 def main():
@@ -78,7 +81,8 @@ def main():
     num_updates = args.total_timesteps // (T * N)
     logf = open(os.path.join(out, "episodes.csv"), "w", newline="")
     log = csv.writer(logf)
-    log.writerow(["global_step", "env", "return", "satisfaction", "loss", "delay_m", "delay_i", "wall_s"])
+    log.writerow(["global_step", "env", "return", "satisfaction", "loss", "delay_m", "delay_i", "wall_s",
+                  "loss_flow", "loss_link", "gen_load", "eff_load"])
     t_start, step = time.time(), 0
 
     try:
@@ -104,7 +108,8 @@ def main():
                     for k in fin:
                         mean = lambda key: float(np.nanmean([i[key] for i in ep_info[k]]))
                         log.writerow([step, k, ep_ret[k], mean("satisfaction"), mean("loss"), mean("delay_m"),
-                                      mean("delay_i"), int(time.time() - t_start)])
+                                      mean("delay_i"), int(time.time() - t_start), mean("loss_flow"),
+                                      mean("loss_link"), mean("gen_load"), mean("eff_load")])
                         print(f"step {step:7d}  env {k}  return {ep_ret[k]:8.3f}  sat {mean('satisfaction'):.3f}  "
                               f"loss {mean('loss'):.4f}", flush=True)
                         ep_ret[k], ep_info[k] = 0.0, []
