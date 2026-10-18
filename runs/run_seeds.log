@@ -1,0 +1,37 @@
+training start 2026-10-17 15:12:09: 12 runs, 2 at a time, 16 cores each, 16 networks
+train ppo-util-s1-lab32 start 2026-10-17 15:12:09
+train ppo-loss-s1-lab32 start 2026-10-17 15:12:20
+train ppo-util-s1-lab32 done 2026-10-17 18:45:33
+train kan-util-s1-lab32 start 2026-10-17 18:45:33
+train ppo-loss-s1-lab32 done 2026-10-17 18:45:40
+train kan-loss-s1-lab32 start 2026-10-17 18:45:40
+train kan-util-s1-lab32 done 2026-10-17 22:18:56
+train ppo-util-s101-lab32 start 2026-10-17 22:18:56
+train kan-loss-s1-lab32 done 2026-10-17 22:19:01
+train ppo-loss-s101-lab32 start 2026-10-17 22:19:01
+train ppo-util-s101-lab32 done 2026-10-18 01:52:21
+train kan-util-s101-lab32 start 2026-10-18 01:52:21
+train ppo-loss-s101-lab32 done 2026-10-18 01:52:22
+train kan-loss-s101-lab32 start 2026-10-18 01:52:22
+train kan-loss-s101-lab32 done 2026-10-18 05:25:43
+train ppo-loss-s201-lab32 start 2026-10-18 05:25:43
+train kan-util-s101-lab32 done 2026-10-18 05:25:44
+train ppo-util-s201-lab32 start 2026-10-18 05:25:44
+train ppo-loss-s201-lab32 done 2026-10-18 08:59:04
+train kan-loss-s201-lab32 start 2026-10-18 08:59:04
+train ppo-util-s201-lab32 done 2026-10-18 08:59:06
+train kan-util-s201-lab32 start 2026-10-18 08:59:06
+train kan-loss-s201-lab32 done 2026-10-18 12:32:26
+train kan-util-s201-lab32 done 2026-10-18 12:32:29
+training done 2026-10-18 12:32:29
+./run_seeds.sh: line 52: ix: command not found
+evaluation start 2026-10-18 12:32:29: 140 shards, 20 at a time
+  shards 1-20 done 2026-10-18 12:50:11
+  shards 21-40 done 2026-10-18 13:07:54
+  shards 41-60 done 2026-10-18 13:25:37
+  shards 61-80 done 2026-10-18 13:43:19
+  shards 81-100 done 2026-10-18 14:01:02
+  shards 101-120 done 2026-10-18 14:18:45
+  shards 121-140 done 2026-10-18 14:36:28
+evaluation done 2026-10-18 14:36:28
+all done 2026-10-18 14:36:28

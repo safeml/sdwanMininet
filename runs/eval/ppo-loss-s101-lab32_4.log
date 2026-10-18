@@ -1,0 +1,11 @@
+episode 0: return -22.487
+episode 1: return -31.558
+episode 2: return -37.832
+episode 3: return -18.006
+episode 4: return -30.861
+episode 5: return -35.212
+episode 6: return -31.360
+episode 7: return -20.426
+episode 8: return -35.186
+episode 9: return -38.480
+reward over 10 episodes: -30.141 +- 6.958
