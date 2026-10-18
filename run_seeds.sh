@@ -38,7 +38,7 @@ slot_loop() {  # slot: runs slot, slot+PARALLEL, ...
   for ((i = slot; i < ${#RUNS[@]}; i += PARALLEL)); do
     read -r agent reward seed <<< "${RUNS[$i]}"
     name="$agent-$reward-s$seed-$SUFFIX"
-    [ -f "runs/$name/agent.pt" ] && { echo "skip $name (agent.pt exists)"; continue; }
+    [ -f "runs/$name/done" ] && { echo "skip $name (done marker exists)"; continue; }
     echo "train $name start $(date '+%F %T')"
     run sudo -n taskset -c "$((slot * per))-$((slot * per + per - 1))" $PY -u train.py --agent "$agent" \
       --reward "$reward" --seed "$seed" --num-envs "$NUM_ENVS" --num-steps "$NUM_STEPS" --uid-base $((slot * 20)) \

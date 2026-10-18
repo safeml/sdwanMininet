@@ -149,6 +149,7 @@ def main():
                     nn.utils.clip_grad_norm_(agent.parameters(), args.max_grad_norm)
                     opt.step()
             torch.save({"args": vars(args), "state_dict": agent.state_dict()}, os.path.join(out, "agent.pt"))
+        open(os.path.join(out, "done"), "w").close()        # completion marker (agent.pt is saved every update)
     finally:
         env.close()
 

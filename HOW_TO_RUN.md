@@ -127,9 +127,11 @@ tmux new -d -s seeds "PARALLEL=2 SUFFIX=lab32 ./run_seeds.sh > runs/run_seeds.lo
   and isn't overloaded (see below).
 - Evaluation: 140 shards of about 18 minutes each, 20 at a time, so about 2 h.
 
-The script is restartable: it skips training runs that already have `runs/<name>/agent.pt` and evaluation
-shards whose CSV already exists. After an interruption, clean up (§4) and start it again with the same settings.
-A run interrupted halfway has no `agent.pt` yet and starts over.
+The script is restartable: it skips training runs that already have `runs/<name>/done` and evaluation
+shards whose CSV already exists. After an interruption, clean up (§3) and start it again with the same settings.
+Note that `agent.pt` is saved after every PPO update, so it is *not* a completion indicator; the `done` marker
+is written only when all 100k steps are finished. A run interrupted halfway has no `done` marker yet and starts
+over from scratch.
 
 **Running single commands by hand.** One training run, all cores, 16 networks:
 
