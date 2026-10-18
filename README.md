@@ -10,6 +10,10 @@ The agent outputs a number a in [-1, 1], the target ratio of flows on MPLS vs In
 
 An episode is 50 steps of 2 s. State is 10 numbers (load, change in load, then load/delay/loss/utilisation for each path). Reward is the "util" one from the paper, basically 1 minus the average share of the wanted rate that the flows get, scaled by the episode's load. The second reward the paper uses is the loss one (`--reward loss`), -10 * S * loss summed over the episode.
 
+The loss in the observation and reward is by default the main flows' own TCP loss (`--loss-source flows`, the FlowMonitor measure of `mygym.cc`: retransmitted data segments over delivered ones, background flows not counted). `--loss-source link` restores the old measure, the drop ratio of the path queues, which includes the background flows' drops on the shared r2-r4 queue; agents trained before 2026-10-13 need it when re-evaluated.
+
+Each episode draws its whole traffic profile from the env seed: main load `gen_load ~ U(0.2, 0.3)` of the total capacity, the sine phase, the background load, and the flow-level seeds of the main and background generators. Two policies evaluated with the same seed therefore see identical traffic, so the 100 evaluation episodes (seeds 1000-1009) are paired exactly. Because of the sine clamp in `sdwan.cc`, the mean load is about 2.29 times `gen_load` (0.46-0.69 of the total capacity).
+
 ## Files
 
 - `kan.py`, `agents.py`: KAN layer and the actor-critic (KAN actor or MLP actor)
@@ -19,28 +23,38 @@ An episode is 50 steps of 2 s. State is 10 numbers (load, change in load, then l
 - `vec_env.py`: runs several Mininet networks in parallel, one process each, pinned to their own CPUs
 - `train.py`, `evaluate.py`: PPO training and evaluation
 - `symbolic.py`: fits closed forms to the learned KAN functions
-- `plot_ccdf.py`: CCDF plots from evaluation CSVs
+- `plot_ccdf.py`, `plot_training.py`: CCDF plots from evaluation CSVs, training curves from `episodes.csv`
+- `plot_compare.py`: paired comparison of several policies against EL (hard-wired to the earlier `-ahmad`/`-old-reeval` run names)
 - `post_loss.sh`: what I ran after the loss training (evaluations, symbolic extraction, plots)
+- `requirements.txt`, `HOW_TO_RUN.md`, `run_seeds.sh`: venv pins; setup and the multi-seed experiment (3 seeds x ppo/kan x util/loss, 100k steps each, 16 networks, then 100 paired evaluation episodes per policy) on a large machine
 
 ## Running it
+
+Set up an isolated venv once (Python 3.10; mininet comes from apt and is linked in, see `HOW_TO_RUN.md` for the full procedure including the large-machine `run_seeds.sh`):
+
+```
+python3 -m venv .venv
+PYV=$(python3 -c 'import sys; print(f"python{sys.version_info.major}.{sys.version_info.minor}")')
+ln -s /usr/lib/python3/dist-packages/mininet .venv/lib/$PYV/site-packages/mininet
+.venv/bin/pip install -r requirements.txt
+```
 
 Mininet needs root:
 
 ```
-sudo -n env PYTHONPATH="$(python3 -c 'import site;print(site.getusersitepackages())')" \
-    python3 train.py --agent kan --reward util --num-envs 16 --uid-base 0 --out runs/kan-util
+sudo .venv/bin/python train.py --agent kan --reward util --num-envs 16 --uid-base 0 --out runs/kan-util
 ```
 
-`--agent ppo` gives the MLP baseline. Defaults are the paper's: 100k steps, lr 3e-3, 16 envs, 2 minibatches, 16 epochs. If you run two jobs at once, give them different `--uid-base` values and split the cores with `taskset`. Training took about 3.6 hours for 100k steps with 16 envs.
+`--agent ppo` gives the MLP baseline. Defaults are the paper's: 100k steps, lr 3e-3, 16 envs, 2 minibatches, 16 epochs. If you run two jobs at once, give them different `--uid-base` values and split the cores with `taskset`. Training took about 3.6 hours for 100k steps with 16 envs (about 3.5 h on a 32-core Xeon Gold 6430).
 
 Evaluation:
 
 ```
-sudo -n env PYTHONPATH=... python3 evaluate.py --policy el --episodes 10 --csv out.csv
-sudo -n env PYTHONPATH=... python3 evaluate.py --policy runs/kan-util/agent.pt --episodes 10 --csv out.csv
+sudo .venv/bin/python evaluate.py --policy el --episodes 10 --seed 1000 --uid-base 200 --csv out.csv
+sudo .venv/bin/python evaluate.py --policy runs/kan-util/agent.pt --episodes 10 --seed 1000 --uid-base 200 --csv out.csv
 ```
 
-One evaluation episode takes about 105 s, so we ran 10 shards of 10 episodes in parallel with different `--seed` and `--uid-base`. Use the same seeds for every policy if you want a paired comparison.
+One evaluation episode takes about 105 s, so we ran 10 shards of 10 episodes in parallel with different `--seed` and `--uid-base`. Use the same seeds for every policy if you want a paired comparison (with the per-episode traffic seeding they are paired exactly).
 
 Quick check without Mininet (no root needed): `python3 train.py --env mock --total-timesteps 5000 --no-pin`.
 
@@ -48,27 +62,33 @@ If a run crashes, leftovers can stay around: `sudo pkill -f traffic.py; sudo mn 
 
 ## Results so far
 
-Util reward, topology of `sdwan.cc`. One training seed per agent (100k steps), 100 evaluation episodes each (seeds 1000-1009, same for all policies):
+Topology of `sdwan.cc`, flow loss (`--loss-source flows`). The lab32 run: three training seeds (1, 101, 201) per agent (100k steps each), evaluated together with the EL baseline on the same 100 episodes (seeds 1000-1009, identical traffic); the table averages the 3 seeds = 300 episodes per agent, and every policy is scored under both rewards.
 
-| policy | return | satisfaction | loss | delay MPLS / Internet |
+Util return (the util reward of the paper):
+
+| policy | util return | satisfaction | flow loss | delay MPLS / Internet |
 |---|---|---|---|---|
-| EL | -4.98 +- 1.52 | 0.878 | 0.109 | 10.9 / 31.8 ms |
-| KAN-PPO | -3.72 +- 1.30 | 0.908 | 0.086 | 32.9 / 29.6 ms |
-| PPO | -3.38 +- 1.25 | 0.916 | 0.084 | 29.0 / 29.5 ms |
+| EL | -4.21 +- 1.14 | 0.896 | 0.084 | 11.5 / 32.6 ms |
+| PPO (util) | -3.82 +- 1.32 | 0.904 | 0.074 | 33.6 / 29.1 ms |
+| PPO (loss) | -4.56 +- 1.79 | 0.886 | 0.069 | 42.8 / 25.8 ms |
+| KAN (util) | -3.95 +- 1.37 | 0.901 | 0.075 | 34.8 / 29.1 ms |
+| KAN (loss) | -6.23 +- 1.83 | 0.844 | 0.072 | 56.5 / 21.0 ms |
 
-Paired against EL, KAN-PPO gains 1.26 (se 0.07) and PPO 1.60 (se 0.08); PPO is ahead of KAN-PPO by 0.34 (se 0.04). The paper reports about -6.3 for the trained agents, our absolute numbers are higher (better) than that, probably because Mininet's real TCP flows and queues differ from NS-3. The earlier runs on a wrong topology (background hosts attached to the Internet bottleneck switches) are in `runs/old_v2`.
+Paired against EL on the 300 episodes: PPO-util gains +0.40 (se 0.05, +9%), KAN-util +0.26 (se 0.06, +6%); the loss-trained agents lose on the util return (-0.34, -2.02).
 
-Loss reward (`--reward loss`, agents trained with it and evaluated with it, EL under the same reward and seeds), same setup:
+Loss return (-10 x S x main-flow loss):
 
-| policy | return | satisfaction | loss | delay MPLS / Internet |
+| policy | loss return | satisfaction | flow loss | delay MPLS / Internet |
 |---|---|---|---|---|
-| EL | -44.9 +- 9.0 | 0.885 | 0.109 | 10.9 / 32.0 ms |
-| KAN-PPO | -33.9 +- 10.9 | 0.906 | 0.084 | 40.1 / 27.3 ms |
-| PPO | -34.2 +- 12.3 | 0.880 | 0.085 | 49.4 / 25.3 ms |
+| EL | -34.60 +- 6.59 | 0.896 | 0.084 | 11.5 / 32.6 ms |
+| PPO (util) | -29.78 +- 8.04 | 0.904 | 0.074 | 33.6 / 29.1 ms |
+| PPO (loss) | -27.87 +- 7.62 | 0.886 | 0.069 | 42.8 / 25.8 ms |
+| KAN (util) | -30.15 +- 7.98 | 0.901 | 0.075 | 34.8 / 29.1 ms |
+| KAN (loss) | -28.83 +- 8.97 | 0.844 | 0.072 | 56.5 / 21.0 ms |
 
-Paired against EL both agents gain about 11 points (KAN-PPO 11.07, se 0.70; PPO 10.72, se 0.86); KAN-PPO and PPO are equal within noise (difference 0.35, se 0.36). The paper reports about -13 for both agents, so our loss returns are about 2.5 times larger (the loss reward is -10 times the loss ratio, and Mininet's link loss includes the background flows' drops in the shared r2-r4 queue). The absolute loss-reward numbers are therefore not comparable with the paper, only the ordering against EL is. Results from the earlier wrong topology are in `runs/old_v2`.
+Paired against EL: PPO-loss gains +6.73 (se 0.35, +19%), PPO-util +4.82 (+14%), KAN-loss +5.77 (+17%), KAN-util +4.45 (+13%). All agents cut the main-flow loss by 12-18% (0.084 to 0.069-0.075) and PPO beats KAN in every cell. The paper reports about -13 for the trained agents under the loss reward; our absolute returns are larger, so they are not directly comparable, but the ordering against EL and the loss reduction are the paper's qualitative findings. Results of the earlier single-seed run (link loss) are in `runs/*` without a suffix, and of the wrong topology in `runs/old_v2`.
 
-With either reward the agents let MPLS delay go up a lot compared to EL (the MPLS queue fills more), while Internet delay stays the same or goes down a little. Delay is not part of either reward, so nothing discourages that.
+The cost of the loss reduction is delay: traffic-weighted delay goes up from 30 ms (EL) to 38-48 ms (PPO) and up to 48 ms (KAN-loss), because the agents hedge onto MPLS, whose 100-packet (~74 ms) buffer saturates at the load peaks and adds queueing delay, while Internet delay comes down. Delay is not part of either reward, so nothing discourages that.
 
 ## Symbolic policies
 
@@ -81,31 +101,30 @@ With either reward the agents let MPLS delay go up a lot compared to EL (the MPL
 
 The fidelity R2 of the raw, rounded and simplified policy against the real actor on the evaluation states is printed for each stage (rounding and nsimplify hardly change it). The plots in `plots/symbolic_*.png` show learned versus fitted curves. Inputs are the 10 observation entries; `d10` and `l10` mean 10x delay and loss as in the paper. Options: `--digits`, `--tol`, `--w-simple`, `--prune`.
 
-Loss-reward KAN (`plots/symbolic_kan-loss.txt`, fidelity R2 0.957), after `ex_round` and `nsimplify`:
+The lab32 KAN agents all extract cleanly (fidelity R2 of the rounded/simplified policy: 0.88-0.98; `plots/symbolic_kan-*-lab32.txt`). Loss-reward KAN, seed 1 (`plots/symbolic_kan-loss-s1-lab32.txt`, R2 0.977), after `ex_round` and `nsimplify`:
 
 ```
-a = clamp( -3 d10_m/10 + 47 u_i/50 - 61 (lam - 17/25)^2/100 - 37 (lam_i - 24/25)^2/50
-           - 17 tanh(301 l10_m/100 - 181/50)/50 - 3 tanh(58 lam_m/25 - 53/25)/10
-           - 17 |l10_i - 127/100|/100 + 1/25, -1, 1 )
+a = clamp( 0.41 d10_i - 0.51 d10_m + 1.7 dlam + 0.68 lam + 1.06 lam_i + 0.86 u_i
+           + 0.48 (u_m - 0.7)^3 - 0.38 tanh(1.67 l10_m - 2.59) + 0.13 tanh(7.24 lam_m - 10.74)
+           - 0.26 exp(-3.98 l10_i) - 0.54, -1, 1 )
 ```
 
-Util-reward KAN (`plots/symbolic_kan-util.txt`, fidelity R2 0.874), after `ex_round(2)`:
+Util-reward KAN, seed 1 (`plots/symbolic_kan-util-s1-lab32.txt`, R2 0.879), after `ex_round(2)`:
 
 ```
-a = clamp( -1.28 dlam + 0.56 sqrt(l10_i) - 0.34 l10_m - 0.26 u_m - 1.22 (d10_i - 0.5)^2 + 1.18 (d10_m - 0.51)^2
-           + 0.42 (u_i + 0.45)^2 + 0.29 tanh(4.12 lam_i - 1.41) - 0.53 tanh(3.5 lam_m - 3.53)
-           - 0.42 |lam - 0.54| - 0.8, -1, 1 )
+a = clamp( 0.65 d10_i + 1.09 dlam + 1.5 (lam_i - 0.08)^2 - 0.06 (lam_m - 2.76)^3
+           + 0.88 (u_i - 0.05)^2 + 0.92 (u_m - 0.93)^2 + 0.46 log(19.97 l10_i + 6.76)
+           - 0.34 tanh(9.34 l10_m - 14.64) + 0.32 |lam - 0.31| - 2.81, -1, 1 )
 ```
 
-The worst individual fits are the Internet loss input (`l10_i`, R2 0.80 to 0.85): its learned function is irregular where there are few samples, so it is the main source of the missing fidelity. The formulas are still longer than the ones in the paper (3 to 5 terms) because my actors depend on many inputs. Qualitatively the main inputs agree with the paper (loss, load and utilisation of both paths). I did not run the symbolic policies inside Mininet.
+Reading them: *shift to MPLS when the Internet delay/loss is rising (`d10_i`, `l10_i`) or the Internet load is high, and back when MPLS itself is near saturation (`u_m` close to 1)*. The formulas are still longer than the ones in the paper (3 to 5 terms) because my actors depend on many inputs. Qualitatively the main inputs agree with the paper (loss, load and utilisation of both paths). I did not run the symbolic policies inside Mininet. The formulas of the earlier single-seed run are in `plots/symbolic_kan-{util,loss}.txt`.
 
 ## CCDFs
 
-`plots/ccdf_util.png` and `plots/ccdf_loss.png` show CCDFs over the 100 evaluation episodes (log y): MPLS delay, Internet delay, packet loss and unmet demand (1 - satisfaction), for EL, KAN-PPO and PPO under each reward; `plots/ccdf_all.png` has all five policies together.
+`plots/ccdf-lab32.png` shows CCDFs over the 300 evaluation episodes per lab32 agent (log y): MPLS delay, Internet delay, main-flow loss and unmet demand (1 - satisfaction), for EL, PPO and KAN under each reward; `plots/ccdf_{util,loss,all}.png` have the same for the earlier single-seed run. Training curves per seed are `plots/training-*-*-lab32.png`.
 
 ## Differences from the NS-3 setup
 
-- Mininet runs in real time, so results are noisy and depend on how busy the machine is.
-- Delay comes from ping RTT (minus half the base RTT), not from per-packet one-way delays. Loss comes from the tc queue counters of the forward queues of each path (drop probabilities compounded over the path), not from per-flow counters.
-- Background traffic goes through the r2-r4 queue, so its drops are in the Internet loss numbers.
+- Mininet runs in real time, so results are noisy and depend on how busy the machine is. (Two parallel evaluations of the *same* policy on the same seed differ by up to ~4% in per-episode satisfaction; the SEs above absorb that.)
+- Delay comes from ping RTT (minus half the base RTT), not from per-packet one-way delays. Loss comes from the main flows' own TCP sockets (TCP_INFO: retransmitted over delivered data segments, like the FlowMonitor in `mygym.cc`), not from per-packet counters; `--loss-source link` instead compounds the drop probabilities of the tc queue counters of the path's forward queues, and that one *does* include the background flows' drops on the shared r2-r4 queue.
 - In `controller.cc` the normalised ratio looks like it uses the Internet capacity in both places TODO. Currently used the formula from the paper instead.
