@@ -21,14 +21,47 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from plot_compare import episodes, load, mse
-
 COLORS = {"EL": "#888888", "PPO": "#2a78d6", "KAN": "#eb6834"}     # fixed per agent
 AGENTS = {"PPO": "ppo", "KAN": "kan"}
 REWARDS = ("util", "loss")
 MARKERS = ("o", "s", "D", "^", "v")                                 # one per seed
 RETURNS = [("r_util", "util return"), ("r_flow", "loss return (main-flow loss)"),
            ("r_link", "loss return (link loss)")]
+CAP_M, CAP_I = 6.0, 15.0     # Mbps, to turn the capacity-normalised demands o2, o6 into Mbps
+
+
+def load(name, root):
+    """Per-step frame of the 10 evaluation shards runs/eval/<name>_<shard>.csv, with the returns and demands."""
+    files = sorted(glob.glob(f"{root}/{name}_*.csv"))
+    if len(files) != 10:
+        raise SystemExit(f"{name}: expected 10 shards, found {len(files)}")
+    d = pd.concat([pd.read_csv(f).assign(shard=int(f.rsplit("_", 1)[1][:-4])) for f in files])
+    S = 0.2 / d.gen_load                                  # reward scale beta / gen_load
+    d["r_util"] = -S * (1 - d.satisfaction)
+    d["r_link"] = -10 * S * d.loss_link.fillna(0)
+    d["r_flow"] = -10 * S * d.loss_flow.fillna(0)
+    d["dem_m"], d["dem_i"] = CAP_M * d.o2, CAP_I * d.o6
+    d["dem"] = d.dem_m + d.dem_i
+    d["dem_delay"] = d.dem_m * d.delay_m + d.dem_i * d.delay_i    # summed per episode, divided by summed demand
+    d["share"] = d.dem_m / (d.dem_m + d.dem_i)
+    return d
+
+
+def episodes(d):
+    """Episode sums of the returns and episode means of the metrics."""
+    g = d.groupby(["shard", "episode"])
+    return g.agg(
+        r_util=("r_util", "sum"), r_link=("r_link", "sum"), r_flow=("r_flow", "sum"),
+        sat=("satisfaction", "mean"), lf=("loss_flow", "mean"), ll=("loss_link", "mean"),
+        dm=("delay_m", "mean"), di=("delay_i", "mean"), dem=("dem", "sum"), dem_delay=("dem_delay", "sum")).assign(
+        wd=lambda e: e.dem_delay / e.dem)       # delay seen by the main traffic, weighted by per-path demand
+
+
+def mse(x):
+    """Mean and standard error, NaNs ignored."""
+    x = np.asarray(x, float)
+    x = x[~np.isnan(x)]
+    return x.mean(), x.std(ddof=1) / np.sqrt(len(x))
 
 
 def training_gain(path, col="return"):
@@ -46,7 +79,7 @@ def load_set(root, sfx, S):
             D[(a, r)] = {s: load(f"{k}-{r}-s{s}-{sfx}", root) for s in S}
     E = {key: {s: episodes(d) for s, d in v.items()} for key, v in D.items()}
     # EL was evaluated once per reward (same a = 0, same traffic, independent noise); agents are compared with the
-    # EL run of the reward they were trained on, as in plot_compare.py
+    # EL run of the reward they were trained on
     return D, E, {r: E[("EL", r)][0] for r in REWARDS}
 
 
