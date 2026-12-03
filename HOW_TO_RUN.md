@@ -217,8 +217,10 @@ for r in util loss; do for s in 1 101 201; do
 done; done
 ```
 
-Rerunning with `S=lab32` overwrites the published figures in `plots/` with identical ones; use another `--prefix`
-or `--out` to keep both.
+Rerunning with `S=lab32` gives the same tables and quantiles as the README, and overwrites the published files in
+`plots/` (git then shows them as modified; `git checkout -- plots` restores them). The PNGs are not byte-identical,
+and the symbolic fits can differ in the last digits from one machine to another (floating-point differences in the
+Adam refinement); the fidelity R2 stays within about 0.003. Use another `--prefix` or `--out` to keep both.
 
 What the outputs contain:
 - `runs/<name>/`: the trained agent (`agent.pt`), the training curve (`episodes.csv`) and the `done` marker;
