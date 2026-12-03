@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Training curves (return, satisfaction, link loss per episode vs global step) from train.py episodes.csv files.
 
-  python3 plot_training.py --out plots/training_util.png before=runs/ppo-util/episodes.csv after=runs/ppo-util-ahmad/episodes.csv
+  python3 plot_training.py --out plots/training-ppo-util-lab32.png s1=runs/ppo-util-s1-lab32/episodes.csv s101=runs/ppo-util-s101-lab32/episodes.csv s201=runs/ppo-util-s201-lab32/episodes.csv
   --reward loss adds, for runs that log gen_load and loss_link, the return recomputed with link loss (old measure).
 """
 import argparse
