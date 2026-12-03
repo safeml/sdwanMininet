@@ -1,3 +1,5 @@
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Gym-style environments for DRL load balancing (paper: KAN-PPO, Sec. III-IV).
 
 State (10): [lam, dlam, lam_m, 10*d_m, 10*l_m, u_m, lam_i, 10*d_i, 10*l_i, u_i]

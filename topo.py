@@ -1,3 +1,5 @@
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Mininet realisation of the topology of sdwan.cc (NS-3 code of the paper).
 
                       MPLS 6 Mbps

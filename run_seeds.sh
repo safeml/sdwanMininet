@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 # Multi-seed training and evaluation on a large machine (32+ cores), with the paper's setup (16 networks per run).
 # For each seed x agent x reward: train 100k steps, then evaluate (10 shards x 10 episodes, seeds 1000-1009),
 # plus EL under both rewards on the same episodes for paired comparisons. See HOW_TO_RUN.md.

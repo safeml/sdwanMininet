@@ -141,6 +141,57 @@ Note that `agent.pt` is saved after every PPO update, so it is *not* a completio
 is written only when all 100k steps are finished. A run interrupted halfway has no `done` marker yet and starts
 over from scratch.
 
+### Smaller machines (fewer than 32 cores)
+
+Use the same script with smaller settings. The PPO batch stays at 800 steps whatever the settings, since the
+script sets `--num-steps` to 800 / `NUM_ENVS`.
+
+- **CPU.** Each Mininet network needs about 0.7 of a core and the trainer about 2 more. The script warns when
+  `cores / PARALLEL` is below `NUM_ENVS × 3/4 + 2`. Count physical cores, not hyperthreads.
+- **Training time is set by the emulation, not by the CPU.** Every step lasts 2 s of real time, so 100k steps
+  take about 55 h / `NUM_ENVS` per run (3.5 h with 16 networks; 28 h measured with 2 networks).
+- **Evaluation.** One shard is one network on one core and lasts about 18 minutes, so the 140 shards take
+  about 140 / `EVAL_JOBS` × 18 min. Keep `EVAL_JOBS` at or below the number of cores.
+- `NUM_ENVS` must divide 800 (2, 4, 5, 8, 10, 16 or 20) and be at most 20 (each run gets a block of 20 network ids).
+
+| physical cores | settings | training (12 runs) | evaluation | total |
+|---|---|---|---|---|
+| 32 or more (published results) | `PARALLEL=2 NUM_ENVS=16 EVAL_JOBS=20` | 6 × 3.5 h ≈ 21 h | ≈ 2 h | ≈ 1 day |
+| 14 to 31 | `PARALLEL=1 NUM_ENVS=16 EVAL_JOBS=<cores − 2>` | 12 × 3.5 h ≈ 43 h | 2 to 4 h | ≈ 2 days |
+| 8 to 13 | `PARALLEL=1 NUM_ENVS=8 EVAL_JOBS=<cores − 2>` | 12 × 7 h ≈ 84 h | 4 to 7 h | ≈ 4 days |
+| 5 to 7 | `PARALLEL=1 NUM_ENVS=4 EVAL_JOBS=4` | 12 × 14 h ≈ 168 h | ≈ 10.5 h | ≈ 7.5 days |
+| 4 | `PARALLEL=1 NUM_ENVS=2 EVAL_JOBS=4` | 12 × 28 h ≈ 336 h | ≈ 10.5 h | ≈ 14.5 days |
+
+On 4 cores, 4 networks at once (`PARALLEL=2 NUM_ENVS=2`, about 7.5 days) also ran, but the script warns that the
+cores are fully used, and the measurements may then suffer from CPU contention. Below 4 cores, a run is not
+practical.
+
+Procedure, e.g. on a 10-core machine:
+
+1. Install and run the smoke tests (§2, §3).
+2. Dry run with your settings; it must not print the overload warning:
+
+   ```bash
+   DRY=1 PARALLEL=1 NUM_ENVS=8 EVAL_JOBS=8 SUFFIX=repro8 ./run_seeds.sh | head -5
+   ```
+
+3. Start it:
+
+   ```bash
+   tmux new -d -s seeds "PARALLEL=1 NUM_ENVS=8 EVAL_JOBS=8 SUFFIX=repro8 ./run_seeds.sh > runs/run_seeds_repro8.log 2>&1"
+   ```
+
+4. In the first hour, check that training advances at about 1,800 × `NUM_ENVS` steps per hour (14,400 with 8
+   networks) and that the load average stays below about 80 % of the cores (§5). If not, stop, clean up (§3)
+   and lower `NUM_ENVS` or `EVAL_JOBS`.
+5. Analyse with §6, with `S=repro8`.
+
+What to expect: the comparison with EL stays valid, since EL is evaluated on the same machine and episodes. The
+numbers will differ from the published ones, for two reasons. The machine: the same EL policy on the same traffic
+scores differently on another machine. The training setup: with fewer networks, each 800-step batch comes from
+fewer, longer rollouts (e.g. 4 × 200 steps instead of 16 × 50). Report `NUM_ENVS` and `PARALLEL` with the
+results, together with the machine description of §5.
+
 **Running single commands by hand.** One training run, all cores, 16 networks:
 
 ```bash

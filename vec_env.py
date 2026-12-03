@@ -1,3 +1,5 @@
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Vectorised environments: N independent Mininet networks stepped in parallel (one process each)."""
 import multiprocessing as mp
 import os

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """PPO / KAN-PPO training for Mininet load balancing (CleanRL-style single-env PPO).
 
 Mininet needs root:  sudo -E env PYTHONPATH="$(python3 -c 'import site;print(site.getusersitepackages())')" \

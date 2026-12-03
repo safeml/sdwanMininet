@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Symbolic extraction from a trained single-layer KAN actor (pykan-style recipe).
 
 The actor is  a = clamp( sum_p phi_p(x_p) + bias, -1, 1 )  with one learned univariate

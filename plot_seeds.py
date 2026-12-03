@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Multi-seed comparison of PPO and KAN-PPO against EL (the run_seeds.sh output).
 
 Every policy was evaluated on the same 100 episodes (runs/eval/<name>_<shard>.csv, shards 0-9, seeds 1000-1009),

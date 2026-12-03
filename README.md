@@ -194,3 +194,11 @@ The same CCDFs on a log y axis, which show the extreme tails, are `plots/ccdf_ut
 - **Delay is not optimised.** Neither reward contains delay, and all agents trade delay for satisfaction or loss.
 - **Single baseline.** Only the capacity-proportional split (EL) was evaluated; other static splits or heuristics were not.
 - **Symbolic policies** were extracted and checked against the actor on recorded states, but not run inside Mininet.
+
+## License
+
+Copyright (c) 2026 the partners of the ANR SAFE project (https://safeml.github.io/).
+
+This software, the trained agents and the result data in `runs/` and `plots/` are distributed under the CeCILL-B
+license, version 1.0, a BSD-like free software license under French law: see the `LICENSE` file or
+https://cecill.info. If you use or adapt them, please acknowledge the ANR SAFE project (https://safeml.github.io/) and cite this repository.

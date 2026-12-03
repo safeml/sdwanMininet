@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Training curves (return, satisfaction, link loss per episode vs global step) from train.py episodes.csv files.
 
   python3 plot_training.py --out plots/training-ppo-util-lab32.png s1=runs/ppo-util-s1-lab32/episodes.csv s101=runs/ppo-util-s101-lab32/episodes.csv s201=runs/ppo-util-s201-lab32/episodes.csv

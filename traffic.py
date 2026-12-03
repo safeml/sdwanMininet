@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Traffic tools that run *inside* Mininet hosts (one asyncio process each).
 
   sender : generates many elastic TCP ON/OFF flows (fixed bit-rate while alive,

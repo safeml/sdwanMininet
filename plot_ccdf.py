@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """CCDFs (P[X > x]) of per-step delay, loss and satisfaction from evaluate.py CSVs.
 
   python3 plot_ccdf.py --out ccdf.png EL='runs/eval/el_*.csv' KAN-PPO='runs/eval/kan-util_*.csv' ...

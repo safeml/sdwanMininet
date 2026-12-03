@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Evaluate a trained agent (or the EL baseline) over N episodes; writes per-step metrics for CCDF plots.
 
   python3 evaluate.py --policy el  --env mininet --reward util
