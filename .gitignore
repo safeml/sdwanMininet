@@ -1,9 +1,0 @@
-__pycache__/
-*.pyc
-.env
-.venv/
-venv/
-.DS_Store
-
-# transfer archives (results are committed raw under runs/ and plots/)
-*.tgz
