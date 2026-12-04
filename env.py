@@ -1,14 +1,19 @@
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Gym-style environments for DRL load balancing (paper: KAN-PPO, Sec. III-IV).
 
 State (10): [lam, dlam, lam_m, 10*d_m, 10*l_m, u_m, lam_i, 10*d_i, 10*l_i, u_i]
 Action    : a in [-1, 1]; +1 -> more flows on MPLS, -1 -> more on Internet (a=0 is the capacity-
             proportional "EL" baseline).
-Reward    : as in mygym.cc, coeff = gen_load**alpha / beta   (gen_load ~ U(0.2, 0.3): the episode's main load
-            as a fraction of the total capacity)
+Reward    : as in mygym.cc, coeff = gen_load**alpha / beta   (gen_load ~ U(0.2, 0.3): the episode's *nominal*
+            main load as a fraction of the total capacity, see below)
               util: -(1 - mean_k min(1, b_k / b_rate)) / coeff
-              loss: -10 * lost/rx of the main flows / coeff
+              loss: -10 * lost/rx of the main flows / coeff   (loss_source="flows"; "link" = old queue drop rate)
 Traffic   : as in sdwan.cc (exponential inter-arrivals, sine-modulated mean, 30 s period, Exp(15 s)
             durations, 150 kbps / 500 B packets, stationary background on the Internet path).
+            gen_load sets the mean inter-arrival time m0; the sine amplitude (0.8 s > m0) is clamped to 0.9*m0
+            as in sdwan.cc, so the average arrival rate is 1/sqrt(m0^2 - amp^2) = 2.29/m0 and the effective
+            mean load is eff_load = 2.29 * gen_load (0.46-0.69 of the total capacity).
 """
 import math
 from dataclasses import dataclass
@@ -27,7 +32,8 @@ class LBConfig:
     brate_kbps: float = 150.0        # per-flow desired rate
     flow_dur_mean: float = 15.0      # s, exponential
     hdr_factor: float = 552 / 500    # IP+TCP headers on 500 B payload
-    load: tuple = (0.2, 0.3)         # main load, fraction of total capacity (sampled per episode)
+    load: tuple = (0.2, 0.3)         # nominal main load, fraction of total capacity (sampled per episode);
+                                     # effective mean load is about 2.29x this (sine clamp, see module docstring)
     bg_load: tuple = (0.4, 0.6)      # background load, fraction of the Internet capacity
     sine_amp: float = 0.8            # s, amplitude of the mean inter-arrival time
     sine_period: float = 30.0        # s
@@ -37,6 +43,7 @@ class LBConfig:
     switch: str = "ovsbr"            # ovsbr | lxbr
     drain: float = 2.0               # s idle between episodes
     warmup_steps: int = 0            # 0: episode starts from an empty network, first obs = zeros
+    loss_source: str = "flows"       # flows: main-flow TCP loss as in mygym.cc | link: drop rate of the path queues
 
     @property
     def cap(self):
@@ -56,10 +63,15 @@ class _Base:
 
     def _reward(self, m):
         c = self.cfg
-        S = c.beta / self.gen_load ** c.alpha            # = 1 / coeff
-        r = -S * (1 - m["satisfaction"]) if c.reward == "util" else -10 * S * m["loss_all"]
+        S = c.beta / self.gen_load ** c.alpha            # = 1 / coeff  (nominal load, as in mygym.cc)
+        r_util, r_loss = -S * (1 - m["satisfaction"]), -10 * S * m["loss_all"]
+        r = r_util if c.reward == "util" else r_loss
+        nan = float("nan")
         info = {"satisfaction": m["satisfaction"], "loss": m["loss_all"], "delay_m": m["delay"][0],
-                "delay_i": m["delay"][1], "ratio": m.get("ratio", float("nan"))}
+                "delay_i": m["delay"][1], "ratio": m.get("ratio", nan),
+                "loss_flow": m.get("loss_all_flow", nan), "loss_link": m.get("loss_all_link", nan),
+                "r_util": float(r_util), "r_loss": float(r_loss),
+                "gen_load": self.gen_load, "eff_load": self.eff_load}
         return float(r), info
 
     def _profile(self):
@@ -68,6 +80,8 @@ class _Base:
         b = c.brate_kbps / 1000                                            # Mbps per flow
         self.gen_load = r.uniform(*c.load)
         m0 = c.flow_dur_mean * b / (self.gen_load * c.cap)
+        amp = 0.9 * m0 if c.sine_amp >= m0 else c.sine_amp                # same clamp as sdwan.cc / traffic.py
+        self.eff_load = self.gen_load * m0 / math.sqrt(m0 ** 2 - amp ** 2)  # mean of 1/(m0 + amp sin) times m0
         bg_m0 = c.flow_dur_mean * b / (r.uniform(*c.bg_load) * c.cap_inet)
         return m0, c.sine_amp, c.sine_period, r.uniform(0, 2 * math.pi), bg_m0
 
@@ -93,7 +107,11 @@ class MininetLBEnv(_Base):
 
     def reset(self):
         self.t = 0
-        self.net.reset_episode(*self._profile())
+        prof = self._profile()
+        # flow-level randomness of the traffic generators (main, background), drawn per episode from the env's
+        # seeded rng: independent across env seeds, identical across policies for the same seed and episode
+        seeds = [int(s) for s in self.rng.integers(0, 2 ** 31, size=2)]
+        self.net.reset_episode(*prof, seeds=seeds)
         obs = np.zeros(self.obs_dim, np.float32)
         for _ in range(self.cfg.warmup_steps):           # optional warm-up steps at a=0
             obs = self._obs(self.net.step(0.0))
@@ -116,7 +134,7 @@ class MockLBEnv(_Base):
         self.t = 0
         self._profile()
         c = self.cfg
-        self.mid = 2.8 * self.gen_load * c.cap                # Mbps; rough fluid stand-in for the sine load
+        self.mid = self.eff_load * c.cap                      # Mbps; rough fluid stand-in for the sine load
         self.phase = self.rng.uniform(0, 2 * math.pi)
         self.bg = self.rng.uniform(*c.bg_load) * c.cap_inet
         self.prev_D = self._demand(0)

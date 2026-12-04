@@ -1,3 +1,5 @@
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Minimal Kolmogorov-Arnold layer (B-spline + SiLU base function per edge).
 
 Each edge (input p -> output q) carries a learnable univariate function

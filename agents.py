@@ -1,3 +1,5 @@
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """PPO actor-critic agents: MLP actor (PPO) or 1-layer KAN actor (KAN-PPO)."""
 import numpy as np
 import torch

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Mininet realisation of the topology of sdwan.cc (NS-3 code of the paper).
 
                       MPLS 6 Mbps
@@ -207,17 +209,19 @@ class LBNetwork:
             self.net = None
 
     # ------------------------------------------------------- episode control
-    def reset_episode(self, m0, amp, period, phase, bg_m0):
+    def reset_episode(self, m0, amp, period, phase, bg_m0, seeds=None):
         """m0/amp: mean and amplitude (s) of the main-flow inter-arrival time; bg_m0: mean
-        inter-arrival time of the (stationary) background flows."""
+        inter-arrival time of the (stationary) background flows; seeds: (main, background) seeds of the
+        generators' flow-level randomness for this episode (None: keep their running streams)."""
+        extra = [{}, {}] if seeds is None else [{"seed": int(s)} for s in seeds]
         for ctl in (self.snd, self.snd_bg):
             ctl.call(cmd="reset")
         for ctl in (self.sink, self.sink_bg):
             ctl.call(cmd="reset")
         self.snd.call(cmd="target", a=0.0)
         time.sleep(self.cfg.drain)                      # let queues empty
-        self.snd_bg.call(cmd="start", m0=bg_m0, amp=0.0, period=1.0, phase=0.0)
-        self.snd.call(cmd="start", m0=m0, amp=amp, period=period, phase=phase)
+        self.snd_bg.call(cmd="start", m0=bg_m0, amp=0.0, period=1.0, phase=0.0, **extra[1])
+        self.snd.call(cmd="start", m0=m0, amp=amp, period=period, phase=phase, **extra[0])
         self._prime()
 
     def _qstat(self, intfs):
@@ -265,14 +269,25 @@ class LBNetwork:
             if fid in path_of:
                 rx[path_of[fid]] += n * c.hdr_factor
         util = [r * 8 / dt / 1e6 / cap for r, cap in zip(rx, caps)]
-        # link-level loss ratio lost/received, weighted by the main flows' share on each path
-        loss = []
+        # link: drop ratio dropped/sent of the path queues (main + background packets on the shared r2-r4
+        # queue), weighted by the main flows' share on each path
+        loss_link = []
         for path in dq:                      # drop probability over the queues of the path
             ok = 1.0
             for d in path:
                 ok *= 1.0 - (d[2] / d[1] if d[1] > 0 else 0.0)
-            loss.append(1.0 - ok)
-        loss_all = sum(r * l for r, l in zip(rx, loss)) / sum(rx) if sum(rx) > 0 else 0.0
+            loss_link.append(1.0 - ok)
+        loss_all_link = sum(r * l for r, l in zip(rx, loss_link)) / sum(rx) if sum(rx) > 0 else 0.0
+        # flows: lost/received data segments of the main flows only, as FlowMonitor in mygym.cc
+        # (retransmitted ~ lost); like mygym.cc, only flows that got something through in this step count
+        segs, rtx = [0, 0], [0, 0]
+        for f in sd["flows"]:
+            if f.get("segs", 0) - f.get("retrans", 0) > 0:
+                segs[f["path"]] += f["segs"]
+                rtx[f["path"]] += f["retrans"]
+        loss_flow = [r / (s - r) if s > r else 0.0 for s, r in zip(segs, rtx)]
+        loss_all_flow = sum(rtx) / (sum(segs) - sum(rtx)) if sum(segs) > sum(rtx) else 0.0
+        loss, loss_all = (loss_flow, loss_all_flow) if c.loss_source == "flows" else (loss_link, loss_all_link)
         # one-way delay: forward path carries the queue, the reverse (ACK/echo-reply) path is idle
         delay = [max((p.mean_rtt(t0, t1) or b) - b / 2, b / 2) for p, b in zip(self.pings, self.base_rtt)]
 
@@ -284,6 +299,7 @@ class LBNetwork:
         return {
             "dt": dt, "demand": demand, "arrivals": sd["arrivals"], "departures": sd["departures"],
             "counts": sd["counts"], "delay": delay, "loss": loss, "util": util,
-            "loss_all": loss_all,
+            "loss_all": loss_all, "loss_flow": loss_flow, "loss_link": loss_link,
+            "loss_all_flow": loss_all_flow, "loss_all_link": loss_all_link,
             "satisfaction": sum(sat) / len(sat) if sat else 1.0,
         }

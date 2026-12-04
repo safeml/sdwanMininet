@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """PPO / KAN-PPO training for Mininet load balancing (CleanRL-style single-env PPO).
 
 Mininet needs root:  sudo -E env PYTHONPATH="$(python3 -c 'import site;print(site.getusersitepackages())')" \
@@ -29,11 +31,14 @@ def add_env_args(ap):
     ap.add_argument("--beta", type=float, default=0.2)
     ap.add_argument("--uid-base", type=int, default=0,
                     help="first network id (names e<id>h1...); use distinct ranges for concurrent runs")
+    ap.add_argument("--loss-source", choices=["flows", "link"], default="flows",
+                    help="loss in observation and reward: main-flow TCP loss (as mygym.cc) or path queue drop rate "
+                         "(used by agents trained before 2026-10-13)")
 
 
 def cfg_from_args(a):
     return LBConfig(reward=a.reward, step_time=a.step_time, episode_steps=a.episode_steps,
-                    switch=a.switch, alpha=a.alpha, beta=a.beta)
+                    switch=a.switch, alpha=a.alpha, beta=a.beta, loss_source=a.loss_source)
 
 
 def main():
@@ -78,7 +83,8 @@ def main():
     num_updates = args.total_timesteps // (T * N)
     logf = open(os.path.join(out, "episodes.csv"), "w", newline="")
     log = csv.writer(logf)
-    log.writerow(["global_step", "env", "return", "satisfaction", "loss", "delay_m", "delay_i", "wall_s"])
+    log.writerow(["global_step", "env", "return", "satisfaction", "loss", "delay_m", "delay_i", "wall_s",
+                  "loss_flow", "loss_link", "gen_load", "eff_load"])
     t_start, step = time.time(), 0
 
     try:
@@ -104,7 +110,8 @@ def main():
                     for k in fin:
                         mean = lambda key: float(np.nanmean([i[key] for i in ep_info[k]]))
                         log.writerow([step, k, ep_ret[k], mean("satisfaction"), mean("loss"), mean("delay_m"),
-                                      mean("delay_i"), int(time.time() - t_start)])
+                                      mean("delay_i"), int(time.time() - t_start), mean("loss_flow"),
+                                      mean("loss_link"), mean("gen_load"), mean("eff_load")])
                         print(f"step {step:7d}  env {k}  return {ep_ret[k]:8.3f}  sat {mean('satisfaction'):.3f}  "
                               f"loss {mean('loss'):.4f}", flush=True)
                         ep_ret[k], ep_info[k] = 0.0, []
@@ -144,6 +151,7 @@ def main():
                     nn.utils.clip_grad_norm_(agent.parameters(), args.max_grad_norm)
                     opt.step()
             torch.save({"args": vars(args), "state_dict": agent.state_dict()}, os.path.join(out, "agent.pt"))
+        open(os.path.join(out, "done"), "w").close()        # completion marker (agent.pt is saved every update)
     finally:
         env.close()
 

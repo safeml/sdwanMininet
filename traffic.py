@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 the partners of the ANR SAFE project
+# SPDX-License-Identifier: CECILL-B
 """Traffic tools that run *inside* Mininet hosts (one asyncio process each).
 
   sender : generates many elastic TCP ON/OFF flows (fixed bit-rate while alive,
@@ -23,6 +25,21 @@ import time
 HDR = struct.Struct("!Q")   # flow id, first 8 bytes of each connection
 CHUNK = 500                 # payload bytes per packet (NS-3 OnOff PacketSize = 500)
 MSS = 512                   # 500 B payload + 12 B TCP timestamp option
+# Linux struct tcp_info: tcpi_total_retrans (u32 at byte 100) and tcpi_data_segs_out (u32 at byte 156,
+# data segments sent, retransmissions included; kernel >= 4.6)
+TCPI = struct.Struct("=100xI52xI")
+
+
+def tcp_counts(sock):
+    """(data segments sent, segments retransmitted) of a TCP socket, or None if unavailable."""
+    try:
+        b = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, TCPI.size)
+    except OSError:
+        return None
+    if len(b) < TCPI.size:
+        return None
+    rtx, segs = TCPI.unpack_from(b)
+    return segs, rtx
 
 
 async def serve_control(path, handler):
@@ -119,7 +136,8 @@ class Sender:
         fid = self.next_id
         self.next_id += 1
         fl = {"id": fid, "path": path, "end": now + max(0.5, self.rng.expovariate(1 / self.dur_mean)),
-              "credit": 0.0, "wa": 0.0, "wd": 0.0, "w": None, "closed": False}
+              "credit": 0.0, "wa": 0.0, "wd": 0.0, "w": None, "s": None, "closed": False,
+              "tcp": (0, 0), "dsegs": 0, "drtx": 0}
         self.flows[fid] = fl
         self.counts[path] += 1
         asyncio.ensure_future(self.connect(fl))
@@ -140,7 +158,22 @@ class Sender:
             w.transport.abort()
             return
         w.write(HDR.pack(fl["id"]))
-        fl["w"] = w
+        fl["w"], fl["s"] = w, s
+
+    def poll_tcp(self, fl):
+        """Add the flow's TCP segment/retransmission increments since the last poll to its window counters."""
+        if fl["s"] is None:
+            return
+        cur = tcp_counts(fl["s"])
+        if cur is not None:
+            fl["dsegs"] += cur[0] - fl["tcp"][0]
+            fl["drtx"] += cur[1] - fl["tcp"][1]
+            fl["tcp"] = cur
+
+    @staticmethod
+    def record(fl):
+        return {"id": fl["id"], "path": fl["path"], "active": fl["wa"], "desired": fl["wd"],
+                "segs": fl["dsegs"], "retrans": fl["drtx"]}
 
     def finish(self, fl, abort=False):
         fl["closed"] = True
@@ -149,8 +182,9 @@ class Sender:
         self.counts[fl["path"]] -= 1
         if not abort:
             self.dep += 1
+            self.poll_tcp(fl)                    # last reading, before the socket is closed
             if fl["wa"] > 0:
-                self.done.append({"id": fl["id"], "path": fl["path"], "active": fl["wa"], "desired": fl["wd"]})
+                self.done.append(self.record(fl))
         if fl["w"] is not None:
             fl["w"].transport.abort() if abort else fl["w"].close()
 
@@ -192,6 +226,8 @@ class Sender:
             self.done, self.prof, self.arr, self.dep = [], None, 0, 0
         elif c == "start":
             now = time.monotonic()
+            if "seed" in req:                   # per-episode seed of the flow-level randomness
+                self.rng = random.Random(req["seed"])
             m0, amp = req["m0"], req["amp"]
             if amp >= m0:                       # same safeguard as sdwan.cc
                 amp = 0.9 * m0
@@ -204,8 +240,10 @@ class Sender:
             flows, self.done = self.done, []
             for fl in self.flows.values():
                 if fl["wa"] > 0:
-                    flows.append({"id": fl["id"], "path": fl["path"], "active": fl["wa"], "desired": fl["wd"]})
+                    self.poll_tcp(fl)
+                    flows.append(self.record(fl))
                     fl["wa"] = fl["wd"] = 0.0
+                    fl["dsegs"] = fl["drtx"] = 0
             out = {"window": now - self.win_start, "flows": flows, "arrivals": self.arr,
                    "departures": self.dep, "counts": list(self.counts)}
             self.arr = self.dep = 0
