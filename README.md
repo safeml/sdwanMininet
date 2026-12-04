@@ -2,6 +2,8 @@
 
 Load balancing with PPO / KAN-PPO on Mininet. It follows the paper "Interpretable Reinforcement Learning for Load Balancing using Kolmogorov-Arnold Networks" (arXiv 2505.14459), but the network is emulated in Mininet instead of NS-3. Traffic, reward and PPO settings follow the paper's code (safeml/sdwan: `sdwan.cc`, `mygym.cc`) as closely as possible.
 
+This work is part of the ANR SAFE project (https://safeml.github.io/).
+
 ## What it does
 
 **Network.** The topology is that of the paper's NS-3 scenario: five routers r0..r4 (S0..S4 in NS-3), a sender h1 on r0 and a receiver h2 on r1. The main flows have two paths:
